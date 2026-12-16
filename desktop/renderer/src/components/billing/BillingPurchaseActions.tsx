@@ -21,13 +21,15 @@ export function BillingPurchaseActions({ plans, product }: { plans: BillingPlans
     let label = tr('billing.pricing.payWith', { method: name, total });
     if (primary && plans.busy) {
       label = tr('set.brain.warming');
+    } else if (primary && product?.kind === 'pack') {
+      label = tr('billing.pricing.buySelectedPack');
     } else if (primary && product?.kind === 'plan' && product.period !== 'trial') {
       label = tr('billing.pricing.upgradeTo', { plan: product.name });
     }
     return <button type="button" className={primary ? 'billing-selector-pay billing-plan-buy' : 'billing-alternate-method'}
       disabled={disabled} onClick={() => product && plans.onChoose(product, method)}>
       {label}
-      <span aria-hidden="true">→</span>
+      {!primary && <span aria-hidden="true">→</span>}
     </button>;
   }
 

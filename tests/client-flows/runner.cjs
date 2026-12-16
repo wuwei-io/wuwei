@@ -600,7 +600,7 @@ app.whenReady().then(async () => {
     press();await f.wait('document.documentElement.lang==="zh"');await f.wait('document.querySelector("#billing-title")?.textContent==="无为币明细"');
     press();await f.wait('document.documentElement.lang==="en"');await f.wait('document.querySelector("#billing-title")?.textContent==="Coin details"');
     await f.click('.billing-close');press();await f.wait('document.documentElement.lang==="zh"');await f.wait('document.querySelector(".s-title")?.textContent==="中文会话标题"');assert.equal(await f.js('document.querySelector(".tb-title-txt").textContent'),'中文会话标题');assert.match(await f.js('document.querySelector(".msg.user .body").textContent'),/已有对话/);assert.equal(await f.js('document.querySelector(".composer textarea").value'),'这条草稿不能丢失');assert.equal(f.state.sessions[0].title,'中文会话标题');assert.equal(f.state.sent.length,0);
-    press();await f.wait('document.documentElement.lang==="en"');f.state.lang='en';await openBilling(f);await f.wait('document.querySelector(".billing-plan-buy")?.disabled===false');await f.click('.billing-plan-buy');await f.wait('!!document.querySelector(".billing-live-order")');assert.match(await f.js('document.querySelector(".billing-live-order").textContent'),/Card \/ PayPal/);assert.doesNotMatch(await f.js('document.querySelector(".billing-payment-layout").textContent'),/[\u3400-\u9fff]/);assert.equal(f.state.orders,1);
+    press();await f.wait('document.documentElement.lang==="en"');f.state.lang='en';await openBilling(f);await f.wait('document.querySelector(".billing-plan-buy")?.disabled===false');await f.click('.billing-plan-buy');await f.wait('!!document.querySelector(".billing-live-order")');assert.match(await f.js('document.querySelector(".billing-live-order").textContent'),/Go to checkout/);assert.doesNotMatch(await f.js('document.querySelector(".billing-payment-layout").textContent'),/[\u3400-\u9fff]/);assert.equal(f.state.orders,1);
     await delay(200);fs.writeFileSync(path.join(evidence,'language-shortcut-'+modifier+'-en.png'),(await f.state.win.webContents.capturePage()).toPNG());
   });
   for(const code of ['ru','fa','ar','ja']) await run('发布关键：多语言付款与日历 '+code,{account:clone(billingAccount),cryptoOnly:true,lang:code,settings:{...settings(),app:{teamEnabled:false,lang:code}}},async f=>{
@@ -687,7 +687,7 @@ app.whenReady().then(async () => {
   await run('发布关键：账单新版：网页和加密支付可切换，切回复用待付款订单', {account:clone(billingAccount),lang:'en',settings:{...settings(),app:{teamEnabled:false,lang:'en'}}},async f=>{
     await openBilling(f);await f.wait('document.querySelector(".billing-plan-buy")?.disabled===false');await f.click('.billing-plan-buy');await f.wait('!!document.querySelector(".billing-live-order")');assert.equal(f.state.orders,1);
     await f.click('.billing-pay-methods button:last-child');await f.wait('!!document.querySelector(".billing-real-qr svg")');assert.equal(f.state.orders,2);
-    await f.click('.billing-pay-methods button:first-child');await f.wait('document.querySelector(".billing-live-order")?.textContent.includes("Card / PayPal")');assert.equal(f.state.orders,2);assert.equal(f.state.externalURLs.length,2);
+    await f.click('.billing-pay-methods button:first-child');await f.wait('document.querySelector(".billing-live-order")?.textContent.includes("Go to checkout")');assert.equal(f.state.orders,2);assert.equal(f.state.externalURLs.length,2);
   });
   await run('发布关键：账单新版：完成付款后再次购买可新建订单', {account:clone(billingAccount)},async f=>{
     await openBilling(f);await f.wait('document.querySelector(".billing-plan-buy")?.disabled===false');await f.click('.billing-plan-buy');await f.wait('!!document.querySelector(".billing-real-qr svg")');f.state.billingPaid=true;await f.click('.billing-live-order .billing-secondary');await f.wait('!!document.querySelector(".billing-paid-symbol")');assert.equal(await f.js('Array.from(document.querySelectorAll(".billing-pay-methods button")).every(button=>button.disabled)'),true);f.state.billingPaid=false;
@@ -723,6 +723,56 @@ app.whenReady().then(async () => {
     const request=f.state.billingCalls.filter(call=>call.action==='create-order').at(-1);assert.equal(request.sku,'v2_plan_pro_annual');assert.equal(request.expected.amountMinor,annual[0]);assert.equal(request.expected.creditsPerGrant,4000);assert.equal(f.state.orders,1);
   });
 
+  await run('发布关键：Mini 付款按钮中文美元报价', {
+    account:clone(billingAccount), lang:'zh', usdOnly:true, miniOffer:{baseCredits:600,credits:1200,limit:100,remaining:80}, showFreePlan:false, showAnnualPlan:false,
+    settings:{...settings(),app:{teamEnabled:false,lang:'zh'}}
+  },async f=>{
+    await openBilling(f);
+    await f.click('.billing-selector-option[data-sku="v2_plan_mini_monthly"]');
+    assert.equal(await f.js('document.querySelector(".billing-plan-buy").textContent.trim()'),'升级到 Mini 会员');
+    await f.js('document.fonts.ready');await delay(180);
+    fs.writeFileSync(path.join(evidence,'mini-zh-usd.png'),await captureBillingFrame(f));
+    await f.wait('document.querySelector(".billing-plan-buy")?.disabled===false');
+    await f.click('.billing-plan-buy');
+    await f.wait('!!document.querySelector(".billing-live-order .billing-primary")');
+    const view=await f.js('document.querySelector(".billing-payment-layout").innerText');
+    assert.match(view,/在线支付/);assert.match(view,/前往收银台/);assert.doesNotMatch(view,/PayPal|Paddle/i);
+    assert.equal(await f.js('document.querySelector(".billing-live-order .billing-primary").textContent.trim()'),'立即支付 $3');
+    assert.equal(f.state.orders,1);
+    await delay(200);fs.writeFileSync(path.join(evidence,'checkout-mini-zh-usd.png'),await captureBillingFrame(f));
+  });
+
+  await run('发布关键：币包主按钮中文美元报价', {
+    account:clone(billingAccount), lang:'zh', usdOnly:true, miniOffer:{baseCredits:600,credits:1200,limit:100,remaining:80}, showFreePlan:false, showAnnualPlan:false,
+    settings:{...settings(),app:{teamEnabled:false,lang:'zh'}}
+  },async f=>{
+    await openBilling(f);
+    await f.click('.billing-selector-option[data-sku="v2_plan_mini_monthly"]');
+    assert.equal(await f.js('document.querySelector(".billing-plan-buy").textContent.trim()'),'升级到 Mini 会员');
+    await f.js('document.fonts.ready');await delay(180);
+    fs.writeFileSync(path.join(evidence,'mini-zh-usd.png'),await captureBillingFrame(f));
+    await f.click('.billing-selector-periods [data-period=pack]');
+    await f.wait('document.querySelector(".billing-plan-buy")?.disabled===false');
+    await f.click('.billing-selector-option[data-sku="v4_pack_2000"]');
+    assert.equal(await f.js('document.querySelector(".billing-plan-buy").textContent.trim()'),'购买所选币包');
+    assert.match(await f.js('document.querySelector(".billing-selector-option[data-sku=v4_pack_2000]").textContent'),/\$10\b/);
+    assert.equal(f.state.orders,0);
+    await f.js('document.fonts.ready');await delay(180);
+    fs.writeFileSync(path.join(evidence,'pack-zh-usd.png'),await captureBillingFrame(f));
+    await f.click('.billing-plan-buy');
+    await f.wait('!!document.querySelector(".billing-live-order")');
+    const orders=f.state.billingCalls.filter(x=>x.action==='create-order');
+    assert.equal(orders.length,1);
+    assert.equal(orders[0].sku,'v4_pack_2000');
+    assert.equal(orders[0].currency,'USD');
+    assert.equal(orders[0].expected.amountMinor,1000);
+    assert.equal(orders[0].channel,'paddle');
+    const view=await f.js('document.querySelector(".billing-payment-layout").innerText');
+    assert.match(view,/在线支付/);assert.match(view,/前往收银台/);assert.doesNotMatch(view,/PayPal|Paddle/i);
+    assert.equal(await f.js('document.querySelector(".billing-live-order .billing-primary").textContent.trim()'),'立即支付 $10');
+    await delay(180);fs.writeFileSync(path.join(evidence,'checkout-zh-usd.png'),await captureBillingFrame(f));
+  });
+
   for(const lang of ['zh','en'])for(const member of [false,true])await run('发布关键：新币包金额、单行到账说明和付款报价 '+lang+' '+(member?'member':'standard'),{account:clone(billingAccount),billingMember:member,lang,settings:{...settings(),app:{teamEnabled:false,lang}},modelCatalog:JSON.parse(fs.readFileSync(path.join(repo,'tests/fixtures/billing-full-model-catalog.json'),'utf8')),imageCatalog:[{sku_id:'gpt_image_1_low',model:'gpt-image-1',quality:'low',coins_per_image:8},{sku_id:'gpt_image_2_medium',model:'gpt-image-2',quality:'medium',coins_per_image:36},{sku_id:'nano_banana_2',model:'google/gemini-3.1-flash-image-preview',quality:'default',coins_per_image:46}]} ,async f=>{
     await openBilling(f);await f.click('.billing-selector-periods [data-period=pack]');await f.wait('document.querySelectorAll(".billing-selector-option").length===4');
     const expected=[800,2000,3300,4800];
@@ -736,7 +786,11 @@ app.whenReady().then(async () => {
     for(const [index,credits] of expected.entries()){
       await f.click('.billing-selector-option:nth-child('+(index+1)+')');assert.equal(await f.js('document.querySelector(".billing-selector-credits strong").textContent'),new Intl.NumberFormat('en-US').format(credits));
       assert.equal(await f.js('document.querySelectorAll(".billing-usage-metric").length'),3);assert.ok((await f.js("document.querySelector('.billing-usage-metric[data-usage-kind=images]').textContent")).includes(new Intl.NumberFormat(lang).format(Math.floor(credits/8))));
+      const packCta=await f.js('document.querySelector(".billing-plan-buy").textContent.trim()');
+      assert.equal(packCta,lang==='zh'?'购买所选币包':'Buy selected pack');
+      assert.equal(await f.js('Array.from(document.querySelectorAll(".billing-alternate-method")).some(b=>b.textContent.includes('+JSON.stringify(packCta)+'))'),false);
       await f.click('.billing-plan-buy');await f.wait('!!document.querySelector(".billing-live-order")');
+      if(lang==='en')assert.equal(await f.js('document.querySelector(".billing-live-order .billing-primary").textContent.trim()'),'Pay now $'+[5,10,15,20][index]);
       const req=f.state.billingCalls.filter(call=>call.action==='create-order').at(-1);assert.equal(req.expected.creditsPerGrant,credits);assert.equal(req.expected.amountMinor,(lang==='zh'?[3400,6700,10100,13400]:[500,1000,1500,2000])[index]);assert.equal(req.sku,['v4_pack_800','v4_pack_2000','v4_pack_3300','v4_pack_4800'][index]);await f.click('.billing-top button:first-child');await f.wait('document.querySelectorAll(".billing-selector-option").length===4');
     }
     assert.equal(f.state.orders,4);
