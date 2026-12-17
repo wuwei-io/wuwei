@@ -27,3 +27,20 @@ test('user-provided connections retain their existing retry behavior',async t=>{
  timers(t);let calls=0;t.mock.method(globalThis,'fetch',async()=>++calls<=3?Response.json({error:{type:'gateway_error',code:'upstream_error',status:503}},{status:502}):success());
  await makeProvider({...config,baseUrl:'https://api.example.invalid/v1'}).complete('',messages,[],{});assert.equal(calls,4);
 });
+
+test('trial rejects a new image locally and never resends old base64 in a text turn',async t=>{
+ const trial=makeProvider({...config,model:'qwen3-4b-local-trial'});
+ let calls=0;
+ t.mock.method(globalThis,'fetch',async(_,init)=>{calls++;assert.ok(!init.body.includes('base64'));return success()});
+ const image={role:'user',content:[{type:'image',dataUrl:'data:image/png;base64,'+'A'.repeat(270000)}]};
+ await assert.rejects(trial.complete('',[image],[],{}),/unsupported_image/);
+ await assert.rejects(trial.complete('',[{role:'user',content:[{type:'text',text:'a'.repeat(270000)}]}],[],{}),/request_too_large/);
+ assert.equal(calls,0);
+ await trial.complete('',[image,{role:'assistant',content:[{type:'text',text:'ok'}]},...messages],[],{});
+ assert.equal(calls,1);
+});
+test('untyped 413 from the hosted route becomes a stable marker without resending',async t=>{
+ let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return Response.json({error:{code:'request_too_large'}},{status:413})});
+ await assert.rejects(makeProvider(config).complete('',messages,[],{}),/\[\[gw:request_too_large\]\]/);
+ assert.equal(calls,1);
+});

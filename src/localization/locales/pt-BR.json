@@ -427,6 +427,8 @@
     "err.paidDailyCap": "O limite de uso pago de hoje foi atingido. Experimente amanhã ou ajuste seu limite de uso.",
     "err.freeQuota": "A avaliação gratuita acabou: faça login para continuar (ganhe {signupCoins} créditos de inscrição, válidos por 24 horas após o recebimento).",
     "err.freeDisabled": "A avaliação gratuita não está aberta no momento: faça login ou tente novamente mais tarde.",
+    "err.textOnlyModel": "Este modelo só aceita texto. Remova a imagem ou escolha um modelo que aceite imagens.",
+    "err.requestTooLarge": "Solicitação muito grande. Encurte a mensagem, remova anexos ou inicie outra conversa.",
     "err.dailyCap": "A cota gratuita de hoje acabou. Ela será renovada amanhã.",
     "err.gatewayNotConfigured": "A hospedagem Wuwei está temporariamente indisponível (em manutenção): tente novamente mais tarde ou mude para outro modelo.",
     "err.unknownModel": "Este modelo hospedado não está disponível no momento. Escolha outro modelo.",

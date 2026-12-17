@@ -1,3 +1,5 @@
+import {encodeChatRequest} from '../src/agent/trial-request.ts';
+import {hostedModelImageInput} from '../src/model-image-input.ts';
 import {hostedCredentialProvider,setHostedCredentialResolver} from '../src/hosted-session-credentials.ts';
 import {currentMessageAudit} from '../src/media/message-audit-context.ts';
 import test from 'node:test';
@@ -23,7 +25,7 @@ const agentCode = loopAst.statements.filter(s => !ts.isImportDeclaration(s)).map
 function harness(responses, redirect = url => url) {
   const calls = [], sleeps = [];
   const context = vm.createContext({
-    Response, Headers, AbortController, DOMException, Error, Math, Number, String, process, exports: {},
+    encodeChatRequest, hostedModelImageInput, Response, Headers, AbortController, DOMException, Error, Math, Number, String, process, exports: {},
     hostedCredentialProvider, currentMessageAudit, CLIENT_OS: 'test', devGatewayUrl: redirect, isTerminalGatewayResponse, isTerminalGatewayError,
     fetch: async url => { calls.push(url); const response = responses.shift(); if (!response) throw Error('Unexpected resend'); return response; },
     sleep: async (ms, signal) => { if (signal?.aborted) throw new DOMException('Aborted', 'AbortError'); sleeps.push(ms); }, backoffMs: () => 1,

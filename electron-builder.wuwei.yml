@@ -2,6 +2,9 @@
 # 用法: npx electron-builder --config electron-builder.wuwei.yml
 appId: com.wuwei.app
 productName: wuwei
+# NSIS 把 description 写入安装器和卸载器的 FileDescription，Windows 提权时会显示它。
+extraMetadata:
+  description: 无为
 directories:
   output: release
 files:
