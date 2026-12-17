@@ -119,7 +119,7 @@ type Item =
       status: "running" | "done";
       image?: string; // 工具返回的图片(截图/send_image 生图)，dataUrl；界面内联缩略图 + 点开预览
     }
-  | { type: "notice"; text: string; rawError?: string; freeModel?: boolean };
+  | { type: "notice"; text: string; signedIn?: boolean; rawError?: string; freeModel?: boolean };
 
 interface Usage {
   totalInput: number;
@@ -4250,8 +4250,12 @@ export function App() {
   const checkinInFlight = useRef<{owner: string} | null>(null);
   const [checkinBusy, setCheckinBusy] = useState(false); // 签到请求中，防重复点击
   const [checkinPop, setCheckinPop] = useState<{ amount: number; streak?: number } | "already" | null>(null); // 居中签到弹窗
-  const [loginResume, setLoginResume] = useState(false); // 登录成功后是否续发刚才拦下的消息
-  const loginSendRef = useRef<{ userId: string; sid: string; text: string; images: string[] } | null>(null);
+  // Keep only the in-flight guest task, never another account's message.
+  const guestAttempt = useRef<{sid:string;text:string;images:string[]} | null>(null);
+  const [firstTaskDone, setFirstTaskDone] = useState(() => {
+    try { return localStorage.getItem('wuwei-first-task-v1') === 'done'; } catch { return false; }
+  });
+  const firstTaskSid = useRef('');
   const lang = useLanguage(); // 界面语言
   const t = makeT(lang);
   useTx(); // 订阅翻译显示层：译文到货/切换翻译态时刷新本组件里的 tx() 覆盖文本
@@ -4288,6 +4292,7 @@ export function App() {
     providers?: { hidden?: string[] };
   } | null>(null);
   const visibleAccountFooterLayout = wuwei ? accountFooterLayout : 'classic';
+  useEffect(() => { guestAttempt.current = null; }, [currentId, wuwei?.user.id]);
   setTrackingOwner(wuwei?.user.id);
   const visibleBackgroundTasks = accountBackgroundTasks(backgroundTasks,wuwei?.user.id);
   // Keep reserved/queued turns busy for injection and continuation guards, but
@@ -4663,7 +4668,7 @@ export function App() {
       }).catch(() => { /* 单次拉取失败忽略，下个 tick 再试 */ });
     }, 4000);
   }
-  // 应用内登录框成功回调：更新账号 + 关框 + (若从发送门槛来)续发刚才拦下的消息
+  // Keep the draft editable. Signing in must not send unrelated text or a paid task.
   function onWuweiLoggedIn(me: WuweiMe, action?: "login" | "register" | "reset") {
     sessionExpiredPromptRef.current = false;
     setSessionExpiredNotice(false);
@@ -4679,16 +4684,12 @@ export function App() {
         : action === "reset"
           ? (tr("ui.app.password.reset.signed.in.automatically.53f3ba3", { p0: who }))
           : (tr("ui.app.signed.in.7b22eca", { p0: who }));
-    push({ type: "notice", text: msg });
-    if (loginResume) {
-      const t = input.trim();
-      if (t || pendingImages.length) {
-        // Wait for the signed-in default before resuming; otherwise an old
-        // premium model can receive the first request while login is rendering.
-        loginSendRef.current = { userId: me.user.id, sid: currentId, text: t, images: [...pendingImages] };
-      }
-      setLoginResume(false);
-    }
+    const draft = draftValsRef.current;
+    const hasDraft = !!(draft.text || draft.images.length);
+    push({ type: "notice", text: hasDraft ? msg + " " + tr("firstTask.resume") : msg, signedIn: true });
+    if (hasDraft) requestAnimationFrame(() => {
+      if (currentIdRef.current === currentId) taRef.current?.focus();
+    });
   }
   async function doCodexLogin() {
     ++connCheckSeqRef.current;
@@ -4952,13 +4953,12 @@ export function App() {
   const modelDefaultSendRef = useRef<object | null>(null);
   if (modelDefaultRef.current.userId !== (wuwei?.user.id ?? null)) {
     modelDefaultRef.current = { userId: wuwei?.user.id ?? null, handled: new Set() };
-    if (loginSendRef.current?.userId !== wuwei?.user.id) loginSendRef.current = null;
   }
   const modelDefaultScopeRef = useRef({ sid: currentId, empty: true, busy: false });
   modelDefaultScopeRef.current = { sid: currentId, empty: !items.some(item => item.type === 'user'), busy };
   const requestModelLogin = () => {
     setShowProviderMenu(false); setShowModelMenu(false);
-    setLoginResume(false); setLoginIntroReason(null);
+    setLoginIntroReason(null);
     setShowLoginIntro(false); setShowLoginForm(true);
   };
   const [paidContext,setPaidContext]=useState<{choice:ModelChoice;sid:string;userId:string}|null>(null);
@@ -5184,18 +5184,7 @@ export function App() {
   }
   useEffect(() => {
     if (!wuweiReady || !catalogReady || !currentId || meta.model === "…" || busy) return;
-    let alive = true;
-    void (async () => {
-      if (!items.some(item => item.type === 'user')) await applyDefaultModel();
-      if (!alive) return;
-      const pending = loginSendRef.current;
-      if (pending && pending.userId === wuweiRef.current?.user.id && pending.sid === currentIdRef.current) {
-        loginSendRef.current = null;
-        doSend(pending.text, pending.images);
-        clearComposer();
-      }
-    })().catch(() => { /* Keep the pending login send for a successful directory refresh. */ });
-    return () => { alive = false; };
+    if (!items.some(item => item.type === 'user')) void applyDefaultModel().catch(() => {});
   }, [wuwei?.user?.id, wuweiReady, catalog, catalogReady, currentId, meta.model, items.length, busy]);
 
   // 动态实时模型(从平台 /models 拉)并入预设，去重；预设在前(保证旗舰置顶)，实时补充新模型；
@@ -5901,11 +5890,19 @@ export function App() {
           push({ type: "notice", text: tr("ui.app.context.compacted.messages.3f22c22", { p0: payload.before, p1: payload.after }) });
           break;
         case "evt:done":
+          if (guestAttempt.current?.sid === payload.sid) guestAttempt.current = null;
+          if (firstTaskSid.current && firstTaskSid.current === payload.sid) {
+            firstTaskSid.current = '';
+            setFirstTaskDone(true);
+            try { localStorage.setItem('wuwei-first-task-v1','done'); } catch {}
+          }
           if (payload.sid === currentIdRef.current) thinkStartRef.current = null;
           setNeedAuth(false); // 成功完成一轮=鉴权已通，收起授权条
           setConn({ status: "green", reason: tr("ui.app.connected.ready.anytime.59dfee3") }); // 成功=绿灯
           break;
         case "evt:stopped":
+          if (guestAttempt.current?.sid === payload.sid) guestAttempt.current = null;
+          if (firstTaskSid.current === payload.sid) firstTaskSid.current = '';
           if (payload.sid !== currentIdRef.current) break;
           thinkStartRef.current = null;
           push({ type: "notice", text: tr("set.brain.exStopped") });
@@ -5944,6 +5941,15 @@ export function App() {
           void realLimit;
           const loggedIn = !!wuweiRef.current;
           const limitKind = usageLimitKind(rawMsg, quotaModelRef.current.free);
+          const guest = guestAttempt.current;
+          guestAttempt.current = null;
+          const draft = draftValsRef.current;
+          if (!loggedIn && guest && guest.sid === payload.sid && !draft.text && !draft.images.length &&
+              (limitKind === 'free' || /anon_login_required|anon_not_allowed|free_trial_disabled|invalid_token|no_token/i.test(rawMsg))) {
+            setInput(guest.text);
+            setPendingImages(guest.images);
+            void window.wuwei.track?.('first_task_restored', {images:guest.images.length});
+          }
           // A rejected quota request must not be retried by smart-continue/watchdog.
           // Pause only this conversation; keep its history and the global preference.
           if(limitKind&&currentIdRef.current&&modeOf(currentIdRef.current)==='cont'){
@@ -6275,6 +6281,9 @@ export function App() {
     modelDefaultRef.current.handled.add(currentIdRef.current);
     setUnavailModel(null); // 新发/重发即清「上游不可用」提示
     markFirstAction("send_input");
+    guestAttempt.current = !wuweiRef.current && !imageMode && target.free
+      ? {sid,text,images:[...imgs]} : null;
+    if (!firstTaskDone && !imageMode) firstTaskSid.current = sid;
     // 每次发消息都埋点(behavior)：字数/是否带图/平台·模型，供分析活跃与使用深度
     const messageAuditId=crypto.randomUUID();
     void window.wuwei.track?.("send_message", { message_id:messageAuditId,content_kind:imageMode?"image":"text",tracking_version:"tracking-v1",model_tier:quotaModelRef.current.free?"free":"paid",session_id:sid,len:(text||"").length,images:imgs.length,provider:curProviderId,model:meta.model,parameters:{effort} });
@@ -8701,7 +8710,6 @@ export function App() {
                         <button
                           onClick={() => {
                             setShowAcctMenu(false);
-                            setLoginResume(false);
                             setShowLoginForm(true);
                           }}
                           style={{
@@ -9275,7 +9283,7 @@ export function App() {
             atBottomRef.current = atBottom;
           }}
         >
-          {items.length === 0 && !imageMode && (
+          {(items.length === 0 || (!firstTaskDone && items.every(it => it.type === "notice" && it.signedIn))) && !imageMode && (
             <div className="welcome">
               <div className="wc-hero">
                 <WuweiLogo size={58} />
@@ -9310,7 +9318,21 @@ export function App() {
                   ))}
                 </div>
               </div>
-              <div className="wc-flow">
+              {!firstTaskDone && !busy && !videoMode && !input && !pendingImages.length &&
+                sessions.length <= 1 && selectedChoice?.free && !selectedChoice.hiddenInPicker ? (
+                <div className="wc-start" role="group" aria-label={tr("firstTask.tip")}>
+                  <p>{tr("firstTask.tip")}</p>
+                  {(['plan','polish'] as const).map(kind => (
+                    <button type="button" key={kind} data-example={kind} onClick={()=>{
+                      const draft = draftValsRef.current;
+                      if (draft.text || draft.images.length || busy) return;
+                      setInput(kind === 'plan' ? tr('firstTask.planPrompt') : tr('firstTask.polishPrompt'));
+                      requestAnimationFrame(()=>taRef.current?.focus());
+                      void window.wuwei.track?.('first_task_example', {kind});
+                    }}>{kind === 'plan' ? tr('firstTask.plan') : tr('firstTask.polish')}</button>
+                  ))}
+                </div>
+              ) : <div className="wc-flow">
                 <div className="wc-step">
                   <em>{tr("ui.app.you.ask.79beab1")}</em>
                   <b>{tr("ui.app.say.what.you.want.done.0152ba1")}</b>
@@ -9325,7 +9347,7 @@ export function App() {
                   <em>{tr("ui.app.you.get.e07b88e")}</em>
                   <b>{tr("ui.app.results.file.paths.how.to.verify.190e7f1")}</b>
                 </div>
-              </div>
+              </div>}
               {/* 脑网络入口 + 特性标签：先隐藏（改 false→true 即恢复） */}
               {false && (
                 <>
@@ -10073,7 +10095,6 @@ export function App() {
                   className="u-row"
                   style={{ color: "#C05F3C", cursor: "pointer", alignItems: "center" }}
                   onClick={() => {
-                    setLoginResume(false);
                     setShowLoginForm(true);
                   }}
                 >
@@ -10085,7 +10106,6 @@ export function App() {
                   className="u-row"
                   style={{ color: "#C05F3C", cursor: "pointer", alignItems: "center" }}
                   onClick={() => {
-                    setLoginResume(false);
                     setShowLoginForm(true);
                   }}
                 >
@@ -10725,22 +10745,20 @@ export function App() {
           onLogin={() => {
             setShowLoginIntro(false);
             setLoginIntroReason(null);
-            setLoginResume(true);
             setShowLoginForm(true);
           }}
         />
       )}
-      {/* 应用内登录框：邮箱/手机号/Google。未登录点发送(loginResume)或点账号登录时弹出 */}
+      {/* 应用内登录框：邮箱/手机号/Google。保留当前会话草稿 */}
       {showLoginForm && (
         <WuweiLoginModal
           covered={!!announce || !!announcementPreview}
           sessionExpired={sessionExpiredNotice}
-          incentive={false} /* 激励已由前置的 LoginIntroModal 展示，登录框保持干净，避免重复。loginResume 仍用于登录后续发消息 */
+          incentive={false} /* 激励已由前置的 LoginIntroModal 展示，登录框保持干净，避免重复 */
           lang={lang}
           t={t}
           onClose={() => {
             setShowLoginForm(false);
-            setLoginResume(false);
             pendingMediaChoice.current=null;
           }}
           onLang={changeLang}
@@ -10924,7 +10942,6 @@ export function App() {
           onNeedLogin={() => {
             setPayCheckout(null);   // 关掉支付页
             setWuwei(null);         // 本地登录态失效，账号菜单回落到「登录」
-            setLoginResume(false);
             setShowLoginForm(true); // 直接弹登录框
           }}
         />
