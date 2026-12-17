@@ -1393,6 +1393,27 @@ body {
   flex: 0 0 auto;
 }
 /* 三步流：发念 → 有为 → 成事，朱色箭头。 */
+.welcome .wc-start {
+  margin: 18px auto 0;
+  text-align: center;
+}
+.welcome .wc-start p { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.welcome .wc-start button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border-radius: 10px;
+  margin: 3px 4px;
+  padding: 8px 15px;
+  cursor: pointer;
+}
+.welcome .wc-start button:hover, .welcome .wc-start button:focus-visible {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
 .welcome .wc-flow {
   margin: 26px auto 0;
   width: min(660px, 100%);
