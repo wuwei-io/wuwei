@@ -427,6 +427,8 @@
     "err.paidDailyCap": "Bugünün ücretli kullanım sınırına ulaşıldı. Yarın deneyin veya kullanım sınırınızı ayarlayın.",
     "err.freeQuota": "Ücretsiz deneme sona erdi: Devam etmek için oturum açın (alındıktan sonraki 24 saat boyunca geçerli olan {signupCoins} kayıt kredisi kazanın).",
     "err.freeDisabled": "Ücretsiz deneme şu anda açık değil: lütfen oturum açın veya daha sonra tekrar deneyin.",
+    "err.textOnlyModel": "Bu model yalnızca metin kabul eder. Görseli kaldırın veya görsel destekleyen bir model seçin.",
+    "err.requestTooLarge": "İstek çok büyük. Mesajı kısaltın, ekleri azaltın veya yeni bir sohbet başlatın.",
     "err.dailyCap": "Bugünkü ücretsiz kota tükendi. Yarın yenilenir.",
     "err.gatewayNotConfigured": "Wuwei barındırma geçici olarak kullanılamıyor (bakım altında): lütfen daha sonra tekrar deneyin veya başka bir modele geçin.",
     "err.unknownModel": "Barındırılan bu model şu anda kullanılamıyor; lütfen başka bir model seçin.",

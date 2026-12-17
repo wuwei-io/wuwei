@@ -59,6 +59,7 @@ const HOSTED_IMAGE_INPUT: Record<string, boolean | undefined> = {
 };
 
 export function hostedModelImageInput(modelId: string, badge?: string | null, inputModalities?: string[]): boolean | undefined {
+  if (modelId === 'qwen3-4b-local-trial') return false;
   if (inputModalities?.length) return inputModalities.includes('image');
   const tags = (badge || '').split(' · ').flatMap(segment => segment.split('/')).map(tag => tag.trim().toLowerCase());
   if (tags.some(tag => ['图片', '识图', '支持图片', 'image', 'vision', 'image input'].includes(tag))) return true;

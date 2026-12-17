@@ -2,7 +2,7 @@ import {anonymousDefaultModel,rememberedModelChoice,type ModelChoice,type ModelP
 
 /** Explicit account choices survive sign-in. First-time defaults always stay free. */
 export function signedInDefaultModel(choices:ModelChoice[],settings:ModelPreferenceSettings,userId:string):ModelChoice|undefined {
- return rememberedModelChoice(choices,settings,userId)??anonymousDefaultModel(choices)??choices.find(c=>c.free);
+ return rememberedModelChoice(choices,settings,userId)??choices.find(c=>c.free&&c.modelId==='openrouter-auto-free')??anonymousDefaultModel(choices)??choices.find(c=>c.free);
 }
 export const PAID_SWITCH_CONTEXT_WARNING_TOKENS=16000;
 export function paidSwitchNeedsFreshChat(currentFree:boolean,target:Pick<ModelChoice,'free'|'category'>,contextTokens:number):boolean {

@@ -427,6 +427,8 @@
     "err.paidDailyCap": "Had penggunaan berbayar hari ini telah dicapai. Cuba esok atau laraskan had penggunaan anda.",
     "err.freeQuota": "Percubaan percuma telah digunakan: log masuk untuk meneruskan (dapatkan {signupCoins} kredit pendaftaran, sah selama 24 jam selepas penerimaan).",
     "err.freeDisabled": "Percubaan percuma tidak dibuka sekarang: sila log masuk atau cuba sebentar lagi.",
+    "err.textOnlyModel": "Model ini hanya menerima teks. Alih keluar imej atau pilih model yang menyokong imej.",
+    "err.requestTooLarge": "Permintaan terlalu besar. Pendekkan mesej, kurangkan lampiran atau mulakan sembang baharu.",
     "err.dailyCap": "Kuota percuma hari ini telah habis. Ia ditetapkan semula esok.",
     "err.gatewayNotConfigured": "Pengehosan Wuwei tidak tersedia buat sementara waktu (dalam penyelenggaraan): sila cuba sebentar lagi atau tukar kepada model lain.",
     "err.unknownModel": "Model yang dihoskan ini tidak tersedia sekarang — sila pilih model lain.",

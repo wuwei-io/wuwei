@@ -427,6 +427,8 @@
     "err.paidDailyCap": "Das heutige kostenpflichtige Nutzungslimit wurde erreicht. Versuchen Sie es morgen oder passen Sie Ihr Nutzungslimit an.",
     "err.freeQuota": "Kostenlose Testversion aufgebraucht: Melden Sie sich an, um fortzufahren (erhalten Sie {signupCoins} Anmeldeguthaben, gültig für 24 Stunden nach Erhalt).",
     "err.freeDisabled": "Die kostenlose Testversion ist derzeit nicht verfügbar. Bitte melden Sie sich an oder versuchen Sie es später erneut.",
+    "err.textOnlyModel": "Dieses Modell akzeptiert nur Text. Entferne das Bild oder wähle ein Modell mit Bildunterstützung.",
+    "err.requestTooLarge": "Anfrage zu groß. Kürze die Nachricht, entferne Anhänge oder starte einen neuen Chat.",
     "err.dailyCap": "Das heutige Gratisguthaben ist aufgebraucht. Es wird morgen zurückgesetzt.",
     "err.gatewayNotConfigured": "Das Wuwei-Hosting ist vorübergehend nicht verfügbar (in Wartung): Bitte versuchen Sie es später erneut oder wechseln Sie zu einem anderen Modell.",
     "err.unknownModel": "Dieses gehostete Modell ist derzeit nicht verfügbar. Bitte wählen Sie ein anderes Modell aus.",

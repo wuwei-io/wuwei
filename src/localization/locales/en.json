@@ -427,6 +427,8 @@
     "err.paidDailyCap": "Today's paid usage limit has been reached. Try tomorrow or adjust your usage limit.",
     "err.freeQuota": "Free trial used up: sign in to keep going (get {signupCoins} sign-up coins, valid for 24 hours after receipt).",
     "err.freeDisabled": "Free trial isn't open right now: please sign in, or try again later.",
+    "err.textOnlyModel": "This model only accepts text. Remove the image or choose a model that supports images.",
+    "err.requestTooLarge": "Request too large. Shorten the message, remove attachments or start a new chat.",
     "err.dailyCap": "Today’s free allowance is used up. It resets tomorrow.",
     "err.gatewayNotConfigured": "Wuwei hosting is temporarily unavailable (under maintenance): please try again later, or switch to another model.",
     "err.unknownModel": "This hosted model is unavailable right now — please pick another model.",

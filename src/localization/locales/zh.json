@@ -294,6 +294,8 @@
     "err.freeQuota": "免费体验次数已用完：登录即可继续使用（注册送 {signupCoins} 无为币，领取后 24 小时有效）。",
     "err.freeDisabled": "免费体验暂未开放：请登录使用，或稍后再试。",
     "err.paidDailyCap": "已达今日付费使用上限，请明天再试或调整使用限额。",
+    "err.textOnlyModel": "当前模型仅支持文字。请移除图片，或切换到支持识图的模型。",
+    "err.requestTooLarge": "请求过大。请缩短输入、减少附件或新建对话。",
     "err.dailyCap": "今日免费额度已用完，明天重置。",
     "err.gatewayNotConfigured": "无为托管暂不可用（服务维护中）：请稍后再试，或切换到其它模型。",
     "err.unknownModel": "该无为托管模型暂不可用，请换一个模型。",

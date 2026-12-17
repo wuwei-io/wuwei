@@ -427,6 +427,8 @@
     "err.paidDailyCap": "Dzisiejszy limit płatnego wykorzystania został osiągnięty. Spróbuj jutro lub dostosuj limit wykorzystania.",
     "err.freeQuota": "Wykorzystano bezpłatny okres próbny: zaloguj się, aby kontynuować (zdobądź {signupCoins} kredytów rejestracyjnych, ważnych przez 24 godziny od otrzymania).",
     "err.freeDisabled": "Bezpłatny okres próbny nie jest obecnie dostępny: zaloguj się lub spróbuj ponownie później.",
+    "err.textOnlyModel": "Ten model obsługuje tylko tekst. Usuń obraz lub wybierz model obsługujący obrazy.",
+    "err.requestTooLarge": "Żądanie jest za duże. Skróć wiadomość, usuń załączniki lub rozpocznij nowy czat.",
     "err.dailyCap": "Dzisiejszy bezpłatny limit został wykorzystany. Odnowi się jutro.",
     "err.gatewayNotConfigured": "Hosting Wuwei jest chwilowo niedostępny (w trakcie prac konserwacyjnych): spróbuj ponownie później lub przełącz się na inny model.",
     "err.unknownModel": "Ten hostowany model jest obecnie niedostępny — wybierz inny model.",

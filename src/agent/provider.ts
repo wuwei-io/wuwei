@@ -1,3 +1,5 @@
+import { encodeChatRequest } from './trial-request.js';
+import { hostedModelImageInput } from '../model-image-input.js';
 import {hostedCredentialProvider} from '../hosted-session-credentials.js';
 import {currentMessageAudit} from "../media/message-audit-context.js";
 import { tr, getCurrentLanguage } from "../localization/index.js";
@@ -50,6 +52,8 @@ function humanizeGatewayError(status: number, rawBody: string): string | null {
   }
   const coins = (n?: number) => (typeof n === "number" ? String(n) : "");
   switch (code) {
+    case "unsupported_image": return tr("err.textOnlyModel");
+    case "request_too_large": return tr("err.requestTooLarge");
     case "upstream_rate_limited":
       return tr("err.providerRateLimited");
     case "upstream_error":
@@ -373,7 +377,11 @@ class OpenAIProvider implements Provider {
     //    所以宁可保守列进来，也别让用户对着空白等半天。
     const NON_VISION =
       /deepseek-(?:chat|reasoner|v3(?:[.-]\d+)*|r1|v4-pro)(?:$|[-/:])|moonshot-v1-\d+k$|glm-[45](?!.*v)(?!\.3-flash(?:$|[:/]))|nemotron-3\.5-lightning(?:$|[:/])|qwen-?(max|plus|turbo)|embedding|\bbge\b/i;
-    const vision =
+    const textOnly = isWuweiHostedGateway(this.cfg.baseUrl) && hostedModelImageInput(this.cfg.model) === false;
+    const latest = messages[messages.length-1];
+    if (textOnly && latest?.role === 'user' && latest.content.some(b=>b.type === 'image'))
+      throw new Error('[[gw:unsupported_image]] ' + tr('err.textOnlyModel'));
+    const vision = textOnly ? false :
       this.cfg.vision === true
         ? true // 强制开：自建端点模型名不含 vl 但其实支持
         : this.cfg.vision === false
@@ -413,7 +421,7 @@ class OpenAIProvider implements Provider {
         ...(handlers.requestPurpose === "model_check" && isWuweiHostedGateway(base)
           ? {"X-Wuwei-Request-Purpose": "model_check"} : {}),
       },
-      body: JSON.stringify({
+      body: encodeChatRequest({
         model: this.cfg.model,
         max_tokens: sendMaxTokens,
         messages: oaMessages,
@@ -423,7 +431,7 @@ class OpenAIProvider implements Provider {
         // 思考档位：OpenAI 系与 OpenRouter 都认 reasoning.effort；无为托管网关会把它翻成
         // Anthropic 的 output_config.effort。未选档位就不带该字段，用服务端默认。
         reasoning: this.cfg.effort ? { effort: this.cfg.effort } : undefined,
-      }),
+      }, hostedRequest),
       signal: handlers.signal,
     };
     let res = await fetchWithRetry(`${base}/chat/completions`, request);
@@ -440,6 +448,7 @@ class OpenAIProvider implements Provider {
       // 无为托管网关：把结构化错误(余额不足/达上限等)翻成人话，别甩原始 JSON 给用户。第三方端点保持原样。
       const isWuweiGateway = hostedRequest;
       if (isWuweiGateway) {
+        if (res.status === 413) throw new Error('[[gw:request_too_large]] ' + tr('err.requestTooLarge'));
         const friendly = humanizeGatewayError(res.status, rawBody);
         if (friendly) {
           // 把网关稳定错误码原样带进异常消息(机器标记 [[gw:code]])，让渲染层按「码」判定弹窗，

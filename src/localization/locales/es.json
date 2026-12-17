@@ -427,6 +427,8 @@
     "err.paidDailyCap": "Se alcanzó el límite de uso pago de hoy. Pruébelo mañana o ajuste su límite de uso.",
     "err.freeQuota": "Prueba gratuita agotada: inicie sesión para continuar (obtenga {signupCoins} créditos de registro, válidos durante 24 horas después de la recepción).",
     "err.freeDisabled": "La prueba gratuita no está disponible en este momento: inicie sesión o vuelva a intentarlo más tarde.",
+    "err.textOnlyModel": "Este modelo solo acepta texto. Quita la imagen o elige un modelo que admita imágenes.",
+    "err.requestTooLarge": "Solicitud demasiado grande. Acorta el mensaje, quita adjuntos o inicia otro chat.",
     "err.dailyCap": "La cuota gratuita de hoy se agotó. Se restablece mañana.",
     "err.gatewayNotConfigured": "El alojamiento Wuwei no está disponible temporalmente (en mantenimiento): inténtelo de nuevo más tarde o cambie a otro modelo.",
     "err.unknownModel": "Este modelo alojado no está disponible en este momento; elija otro modelo.",

@@ -1,3 +1,4 @@
+import {chatErrorKey, rejectsChatImage, repeatFreeCap} from '../../../src/chat-guard.js';
 import {AccountFooter, useAccountFooterLayout} from './components/AccountFooter.js';
 import {disabledToolNames} from '../../../src/agent/input-controls.js';
 import {recoverAssistantStep} from './assistant-recovery.js';
@@ -479,10 +480,11 @@ function parseServerCtxLimit(raw: string): number {
 // 返回值以「出错：」开头，鉴权类务必含 isAuthError 能识别的关键词（未授权/凭证），以便触发一键授权条。
 function friendlyError(raw: string, t: T, freeModel = true): string {
   const r = raw || "";
+  const guard = chatErrorKey(r);
+  if (guard) return t(guard);
   // 无为托管网关的业务错误 → 友好文案（优先，避免被下方通用 401/429 规则吃掉）
   if (/anon_login_required|anon_not_allowed/i.test(r)) return t("ui.app.sign.in.to.use.this.model.8ff2e81");
   if (/insufficient_balance/i.test(r)) return gatewayLimitMessage(r,t("err.insufficientBalance"));
-  if (/\[\[gw:free_daily_cap_reached\]\]/i.test(r)) return gatewayLimitMessage(r,t("err.dailyCap"));
   if (/free_quota_exhausted/i.test(r)) return t("err.freeQuota");
   if (/free_trial_disabled/i.test(r)) return t("err.freeDisabled");
   if (/\bdaily_cap_reached\b/i.test(r) && !freeModel) return t("err.paidDailyCap");
@@ -4387,12 +4389,9 @@ export function App() {
   const usageLimitHandlerRef = useRef<(kind: 'free' | 'balance', message: string, diagnostic?: GatewayAffordability) => void>(() => {});
   const usageLimitRequestRef = useRef<{ user: string; sid: string; model: string; at: number; pending: boolean } | null>(null);
   const [quotaWarn, setQuotaWarn] = useState<{ model: string; usedPct: number; resetsAt: string | null } | null>(null); // 用高价模型烧周额度过快(≥50/80%)→弹窗建议切省钱模型
-  // 所有付费/提醒弹窗「展示」统一埋点：依赖用 !!state(布尔)，只在弹窗打开的一刻发一次(对象内容更新不重复发)。
-  // 后台「弹窗提示总数」按这些 *_shown 事件汇总，可下钻看谁/IP/地区/时间/弹了什么/点了什么。
-  useEffect(() => {
-    if (coinShortage?.browse) void window.wuwei.track?.("credits_shortage_shown", { context: "browse", canRebind: !!coinShortage.rebind, payPage: (getCurrentLanguage() === "zh" ? "alipay" : "paddle") });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!coinShortage]);
+  // Browse is already tracked by BillingPanel. Only actual limits emit shortage events.
+  const lastFreePanel = useRef<{user:string;at:number}|null>(null);
+  useEffect(() => { lastFreePanel.current = null; }, [wuwei?.user.id]);
   useEffect(() => {
     if (quotaWarn) void window.wuwei.track?.("quota_warn_shown", { model: quotaWarn.model, usedPct: quotaWarn.usedPct });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4400,10 +4399,7 @@ export function App() {
   const [payFaqOpen, setPayFaqOpen] = useState(false); // 缺币弹窗「常见问题」答疑弹窗（叠在支付弹窗之上，关闭即返回）
   const [debugCtx, setDebugCtx] = useState<null | "weekly" | "shortage" | "freecap" | "browse">(null); // 仅 dev：调试快捷键强制支付弹窗的 context，覆盖真实推断
   const shortageShownAt = useRef(0); // 余额不足弹窗展示时刻，用于算用户看了多久
-  // 关闭余额不足弹窗并记录用户动作 + 停留时长。action: close(叉/暂不) | upgrade(升级会员) | buy_pack(买积分包) | rebind(改用订阅)
-  function closeShortage(action: string) {
-    const dwellMs = shortageShownAt.current ? Date.now() - shortageShownAt.current : 0;
-    if (coinShortage?.browse) void window.wuwei.track?.("credits_shortage_action", { action, dwell_ms: dwellMs });
+  function closeShortage() {
     usageLimitRequestRef.current = null;
     shortageShownAt.current = 0;
     setCoinShortage(null);
@@ -5968,8 +5964,12 @@ export function App() {
           if (limitKind && loggedIn) {
             const diagnostic = limitKind === 'balance' ? gatewayAffordability(payload.gatewayFailure) : undefined;
             if (diagnostic) void window.wuwei.track?.('billing_request_blocked', { ...diagnostic, conversation_id: currentIdRef.current, flow_version: 'conversion-20261026' });
-            usageLimitHandlerRef.current(limitKind, friendly, diagnostic);
-            suppressInlineNotice = true;
+            const user = wuweiRef.current?.user.id;
+            if (!(limitKind === 'free' && user && repeatFreeCap(lastFreePanel.current,user,Date.now()))) {
+              if (limitKind === 'free' && user) lastFreePanel.current = {user,at:Date.now()};
+              usageLimitHandlerRef.current(limitKind, friendly, diagnostic);
+              suppressInlineNotice = true;
+            }
           } else if (!loggedIn && (limitKind || /free_trial_disabled|anon_login_required/i.test(rawMsg))) {
             setLoginIntroReason(
               /anon_login_required/i.test(rawMsg)
@@ -6626,6 +6626,10 @@ export function App() {
     if (!canUseModel(target, wuweiRef.current)) { openBackgroundPlans(); return; }
     const text = (typeof override === "string" ? override : input).trim();
     if (!text && pendingImages.length === 0) return;
+    if (pendingImages.length && !imageMode && selectedCategory !== 'connections' && rejectsChatImage(meta.model, selectedChoice?.imageInput)) {
+      push({type:'notice',text:tr('err.textOnlyModel')});
+      return;
+    }
     if (text === "/reset") {
       window.wuwei.reset();
       setInput("");
@@ -10870,7 +10874,7 @@ export function App() {
           initialPage={billingOpen?billingPage:'plans'} initialPeriod={coinPackOpen?'pack':"monthly"}
           insufficient={!!freeCapModal||!!coinShortage&&!coinShortage.browse} shortageReason={freeCapModal||coinShortage?.freecap?'quota':coinShortage&&!coinShortage.browse?'balance':undefined} gatewayFailure={coinShortage?.gatewayFailure} imageMode={imageMode}
           onExit={visit => showBillingExitFeedback(visit, wuwei.user.id)}
-          onClose={()=>{setBillingOpen(false);setBillingPage('plans');setCoinPackOpen(false);setPlanOpen(false);setFreeCapModal(null);usageLimitRequestRef.current=null;if(coinShortage)closeShortage("close");}}
+          onClose={()=>{setBillingOpen(false);setBillingPage('plans');setCoinPackOpen(false);setPlanOpen(false);setFreeCapModal(null);usageLimitRequestRef.current=null;if(coinShortage)closeShortage();}}
           onNeedLogin={()=>{setBillingOpen(false);setCoinShortage(null);setFreeCapModal(null);usageLimitRequestRef.current=null;setCoinPackOpen(false);setPlanOpen(false);setWuwei(null);setShowLoginForm(true);}}
           onPaid={()=>{const paidUser=wuwei.user.id;void window.wuwei.wuweiMe().then(me=>{if(me?.user.id===paidUser)setWuwei(current=>current?.user.id===paidUser?me:current);}).catch(()=>{});}}
           onSwitch={async choice=>{if(!await selectModelChoice(choice))throw new Error('model_switch_failed');push({type:'notice',text:tr("billing.switch.ready")});}}

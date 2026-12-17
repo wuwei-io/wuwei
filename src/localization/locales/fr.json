@@ -427,6 +427,8 @@
     "err.paidDailyCap": "La limite d'utilisation payante d'aujourd'hui a été atteinte. Essayez demain ou ajustez votre limite d'utilisation.",
     "err.freeQuota": "Essai gratuit épuisé : connectez-vous pour continuer (obtenez {signupCoins} crédits d'inscription, valables 24 heures après réception).",
     "err.freeDisabled": "L'essai gratuit n'est pas ouvert pour le moment : veuillez vous connecter ou réessayer plus tard.",
+    "err.textOnlyModel": "Ce modèle accepte uniquement du texte. Retirez l’image ou choisissez un modèle qui accepte les images.",
+    "err.requestTooLarge": "Requête trop volumineuse. Raccourcissez le message, retirez des pièces jointes ou ouvrez une nouvelle discussion.",
     "err.dailyCap": "Le quota gratuit du jour est épuisé. Il sera réinitialisé demain.",
     "err.gatewayNotConfigured": "L'hébergement Wuwei est temporairement indisponible (en maintenance) : merci de réessayer plus tard, ou de passer à un autre modèle.",
     "err.unknownModel": "Ce modèle hébergé n'est pas disponible pour le moment. Veuillez en choisir un autre modèle.",
