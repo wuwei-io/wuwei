@@ -352,6 +352,10 @@ function parseUnifiedRate(H?: Headers): ProviderResult["rateLimits"] | undefined
 
 // ---------- OpenAI 兼容（本地模型/vLLM） ----------
 class OpenAIProvider implements Provider {
+  get ownsTransportRetries() {
+    return isWuweiHostedGateway(this.cfg.baseUrl) &&
+      ['openrouter-auto-free', 'glm-4.7-flash', 'nemotron-lightning-free'].includes(this.cfg.model);
+  }
   name = "openai";
   constructor(private cfg: Config) {}
 
@@ -389,7 +393,14 @@ class OpenAIProvider implements Provider {
           : !NON_VISION.test(this.cfg.model);
     const oaMessages = toOpenAIMessages(system, messages, vision);
     // 某些自建 vLLM 未开 --enable-auto-tool-choice，一带 tools 就 400；可用 disableTools 退化为纯对话
-    const noTools = this.cfg.disableTools === true;
+    // Unedited starters and short greetings need only text. Keep tool schemas
+    // for edited requests, images, later turns and all other providers.
+    const first = messages.length === 1 && latest?.role === 'user' && latest.content.length === 1
+      ? latest.content[0] : undefined;
+    const simple = this.ownsTransportRetries && first?.type === 'text' &&
+      ([tr('firstTask.planPrompt'),tr('firstTask.polishPrompt')].includes(first.text.trim()) ||
+        /^(?:hi|hello|你好|您好|嗨)[!！。,.， ]*$/i.test(first.text.trim()));
+    const noTools = this.cfg.disableTools === true || simple;
     const oaTools = noTools
       ? []
       : tools.map((t) => ({

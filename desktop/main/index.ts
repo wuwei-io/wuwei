@@ -3806,6 +3806,7 @@ async function executeTurn(useId: string, text: string, images?: string[], sysOv
   let toolDepth = 0;
   const hb = setInterval(() => { if (toolDepth > 0 && runs.get(useId) === ac) send("evt:heartbeat", { sid: useId }); }, 25000);
   const turnT0 = Date.now();
+  let firstTextMs: number | undefined;
   let auditUsage:{input:number;output:number;cacheHit:number;steps:number}|undefined;
   const auditToken=loadWuweiSession()?.accessToken,auditConfig=loadConfig();let auditError:string|undefined; // 本轮耗时起点（诊断日志 api_call.ms 用）
   try {
@@ -3824,6 +3825,7 @@ async function executeTurn(useId: string, text: string, images?: string[], sysOv
         onTurnEnd: (turnId) => taskReports.closeTurn(turnId),
         onContextWindow: (contextWindow) => send("evt:context-window", { sid: useId, contextWindow }),
         onText: (delta) => {
+          if (firstTextMs === undefined && delta.trim()) firstTextMs = Math.max(0,Date.now()-turnT0);
           send("evt:assistant-delta", { sid: useId, delta });
           streamDrafts.set(useId, (streamDrafts.get(useId) || "") + delta); // 累积半截
           saveDraftThrottled(useId); // 节流落盘：重启不丢正在生成的内容
@@ -3935,7 +3937,7 @@ async function executeTurn(useId: string, text: string, images?: string[], sysOv
       }
     }
   } finally {
-    if(messageAuditId&&!selectedImageSku)void trackProductEvent("text_message_finished",{accessToken:auditToken,version:app.getVersion(),props:{message_id:messageAuditId,session_id:useId,model:auditConfig.model,status:ac.signal.aborted?"stopped":auditError?"failed":"success",error_code:auditError??null,tracking_version:"tracking-v1",...(auditUsage?{input_tokens:auditUsage.input,output_tokens:auditUsage.output,cache_hit_tokens:auditUsage.cacheHit,steps:auditUsage.steps}:{}),duration_ms:Date.now()-turnT0}});
+    if(messageAuditId&&!selectedImageSku)void trackProductEvent("text_message_finished",{accessToken:auditToken,version:app.getVersion(),props:{message_id:messageAuditId,session_id:useId,model:auditConfig.model,status:ac.signal.aborted?"stopped":auditError?"failed":"success",error_code:auditError??null,tracking_version:"tracking-v1",...(auditUsage?{input_tokens:auditUsage.input,output_tokens:auditUsage.output,cache_hit_tokens:auditUsage.cacheHit,steps:auditUsage.steps}:{}),...(firstTextMs !== undefined ? {first_text_ms:firstTextMs}:{}),duration_ms:Date.now()-turnT0}});
     clearInterval(hb); // 停掉长命令心跳
     if (runs.get(useId) === ac) {
       runs.delete(useId);

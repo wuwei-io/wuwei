@@ -27,7 +27,7 @@ function harness(responses, redirect = url => url) {
   const context = vm.createContext({
     encodeChatRequest, hostedModelImageInput, Response, Headers, AbortController, DOMException, Error, Math, Number, String, process, exports: {},
     hostedCredentialProvider, currentMessageAudit, CLIENT_OS: 'test', devGatewayUrl: redirect, isTerminalGatewayResponse, isTerminalGatewayError,
-    fetch: async url => { calls.push(url); const response = responses.shift(); if (!response) throw Error('Unexpected resend'); return response; },
+    fetch: async (url, init) => { if(init?.body) context.lastBody=JSON.parse(init.body); calls.push(url); const response = responses.shift(); if (!response) throw Error('Unexpected resend'); return response; },
     sleep: async (ms, signal) => { if (signal?.aborted) throw new DOMException('Aborted', 'AbortError'); sleeps.push(ms); }, backoffMs: () => 1,
     tr: key => key, randomUUID: () => 'isolated-request', toOpenAIMessages: () => [],
     isWuweiHostedGateway: url => url.includes('wuweiai.io/api/gateway'), readGatewayAffordability: () => undefined,
@@ -40,7 +40,7 @@ function harness(responses, redirect = url => url) {
   }).outputText;
   vm.runInContext(js, context);
   vm.runInContext(ts.transpileModule(agentCode, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, context);
-  return { ...context.api, Agent: context.exports.Agent, calls, sleeps };
+  return { ...context.api, get lastBody(){return context.lastBody}, Agent: context.exports.Agent, calls, sleeps };
 }
 const url = 'https://gw.wuweiai.io/api/gateway/v1/chat/completions';
 const reply = (code, status = 429, extra = {}) => new Response(JSON.stringify({ error: { type: 'gateway_error', code, ...extra } }), { status });
@@ -134,4 +134,24 @@ test('a hosted 401 can renew once before error conversion without retrying a quo
  const rejected=[];setHostedCredentialResolver(async(original,old)=>{assert.equal(original,'isolated');if(old)rejected.push(old);return old?'renewed':'isolated'});t.after(()=>setHostedCredentialResolver(undefined));
  const h=harness([reply('invalid_token',401),reply('daily_cap_reached',429)]);const p=new h.OpenAIProvider({model:'openrouter-auto-free',baseUrl:'https://gw.wuweiai.io/api/gateway/v1',maxTokens:100,apiKey:'isolated'});
  await assert.rejects(p.complete('',[],[],{}),/\[\[gw:daily_cap_reached\]\]/);assert.deepEqual(rejected,['isolated']);assert.equal(h.calls.length,2);assert.equal(h.sleeps.length,0);
+});
+
+test('hosted free text exhausts only the transport retry budget', async () => {
+ const h=harness([reply('upstream_error',503),reply('upstream_error',503),reply('upstream_error',503)]);
+ const provider=new h.OpenAIProvider({model:'openrouter-auto-free',baseUrl:url.replace('/chat/completions',''),apiKey:'isolated'});
+ const agent=new h.Agent(provider,'',[],{},new Map());
+ let retries=0;
+ await assert.rejects(agent.send('hello',{onRetry:()=>retries++}));
+ assert.equal(h.calls.length,3);assert.equal(retries,0);
+ assert.equal(new h.OpenAIProvider({model:'paid',baseUrl:url}).ownsTransportRetries,false);
+ assert.equal(new h.OpenAIProvider({model:'glm-4.7-flash',baseUrl:'https://example.com'}).ownsTransportRetries,false);
+});
+test('text starters omit tool schemas but edits, history and attachments keep them', async()=>{
+ const user=text=>({role:'user',content:[{type:'text',text}]});
+ for(const [messages,simple] of [[[user('你好')],true],[[user('firstTask.planPrompt')],true],[[user('hello open my file')],false],[[user('a'),user('hi')],false],[[{role:'user',content:[{type:'text',text:'hi'},{type:'image',dataUrl:'x'}]}],false]]){
+   const h=harness([reply('daily_cap_reached')]);
+   const p=new h.OpenAIProvider({model:'openrouter-auto-free',baseUrl:url.replace('/chat/completions',''),apiKey:'isolated'});
+   await assert.rejects(p.complete('',messages,[{name:'example',inputSchema:{}}],{}));
+   assert.equal(!!h.lastBody.tools,!simple);
+ }
 });

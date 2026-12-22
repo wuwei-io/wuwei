@@ -4698,8 +4698,8 @@ export function App() {
     const draft = draftValsRef.current;
     const hasDraft = !!(draft.text || draft.images.length);
     push({ type: "notice", text: hasDraft ? msg + " " + tr("firstTask.resume") : msg, signedIn: true });
-    if (hasDraft) requestAnimationFrame(() => {
-      if (currentIdRef.current === currentId) taRef.current?.focus();
+    if (hasDraft || !firstTaskDone) requestAnimationFrame(() => {
+      if (currentIdRef.current === currentId && !document.querySelector('[role="dialog"],.billing-panel')) taRef.current?.focus();
     });
   }
   async function doCodexLogin() {
@@ -9350,7 +9350,7 @@ export function App() {
                 </div>
               </div>
               {!firstTaskDone && !busy && !videoMode && !input && !pendingImages.length &&
-                sessions.length <= 1 && selectedChoice?.free && !selectedChoice.hiddenInPicker ? (
+                (sessions.length <= 1 || !!wuwei) && selectedChoice?.free && !selectedChoice.hiddenInPicker ? (
                 <div className="wc-start" role="group" aria-label={tr("firstTask.tip")}>
                   <p>{tr("firstTask.tip")}</p>
                   {(['plan','polish'] as const).map(kind => (
