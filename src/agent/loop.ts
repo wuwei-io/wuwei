@@ -480,7 +480,7 @@ export class Agent {
             hooks.onRecover?.(""); // 清掉本步已流式显示的半截
             continue;
           }
-          if (!isTransientNetErr(e) || attempt >= NET_RETRY_DELAYS_MS.length) throw e; // 非瞬时错/重试用尽 → 抛出提示
+          if (stepProvider.ownsTransportRetries || !isTransientNetErr(e) || attempt >= NET_RETRY_DELAYS_MS.length) throw e; // 非瞬时错/重试用尽 → 抛出提示
           const delay = NET_RETRY_DELAYS_MS[attempt];
           hooks.onRetry?.(attempt + 1, delay, String((e as { message?: string })?.message || e).slice(0, 200));
           hooks.onRecover?.(""); // 清掉本步已流式显示的半截，避免与重试后新内容拼接乱掉

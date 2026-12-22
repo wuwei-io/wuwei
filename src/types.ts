@@ -165,6 +165,8 @@ export interface ProviderResult {
 }
 
 export interface Provider {
+  /** Transport already handles retryable failures for this route. */
+  readonly ownsTransportRetries?: boolean;
   name: string;
   platformImage?: (input: Record<string,unknown>,ctx: ToolContext) => Promise<ToolResult>;
   generateImage?: (options: Omit<import('./imagegen/subscription.mjs').SubscriptionImageOptions,

@@ -541,6 +541,15 @@ app.whenReady().then(async () => {
     await f.wait('localStorage.getItem("wuwei-first-task-v1")==="done"');
     assert.deepEqual(f.state.sent,['openrouter-auto-free']);
   });
+  await run('发布关键：P1 已登录空会话不因历史会话数量隐藏首问',{
+    account:account(0),sessions:[{id:'qa-session',title:'1'},{id:'older',title:'2'}],historyMessages:[],
+    settings:{...settings('wuwei-free','openrouter-auto-free'),modelChoiceExplicit:false}
+  },async f=>{
+    await f.wait('document.querySelectorAll(".wc-start button").length===2');
+    await f.click('[data-example=polish]');
+    await f.wait('document.querySelector(".composer textarea").value.length>6');
+    assert.equal(f.state.sent.length,0);assert.equal(f.state.orders,0);
+  });
   await run('发布关键：P1 游客额度拦截恢复任务',{
     account:null,historyMessages:[],settings:settings('wuwei-free','openrouter-auto-free'),nextError:'[[gw:free_daily_cap_reached]] exhausted'
   },async f=>{
