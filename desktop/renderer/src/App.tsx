@@ -1,4 +1,4 @@
-import {chatErrorKey, rejectsChatImage, repeatFreeCap} from '../../../src/chat-guard.js';
+import {chatErrorKey, rejectsChatImage, repeatFreeCap, dailyCapActive, dailyCapFor, type DailyCap} from '../../../src/chat-guard.js';
 import {AccountFooter, useAccountFooterLayout} from './components/AccountFooter.js';
 import {disabledToolNames} from '../../../src/agent/input-controls.js';
 import {recoverAssistantStep} from './assistant-recovery.js';
@@ -2802,7 +2802,7 @@ const WECHAT_LOGIN_ENABLED = false;
 
 // 登录激励卡（居中弹窗）：未登录发消息时先弹这张（更多模型 + 注册赠币 10 无为币（24 小时有效）），
 // 点「登录」再切到真正的登录表单。比一上来就甩登录框更干净、转化更好。
-function LoginIntroModal({ lang, t, onClose, onLogin, onKeepFree, reason, onLang, showLangSwitch }: { lang: Lang; t: T; onClose: () => void; onLogin: () => void; onKeepFree?: () => void; reason?: string | null; onLang?: (l: Lang) => void; showLangSwitch?: boolean }) {
+function LoginIntroModal({ lang, t, onClose, onLogin, onKeepFree, reason, onLang, showLangSwitch, exhausted }: { exhausted?: boolean; lang: Lang; t: T; onClose: () => void; onLogin: () => void; onKeepFree?: () => void; reason?: string | null; onLang?: (l: Lang) => void; showLangSwitch?: boolean }) {
   const zh = lang === "zh";
   return (
     <>
@@ -2920,10 +2920,10 @@ function LoginIntroModal({ lang, t, onClose, onLogin, onKeepFree, reason, onLang
           {/* 软出口：不逼登录，给一条「继续免费体验」的路 —— 弹出也不流失，激活→留存更顺。
               点击 = 关卡片、留在免登录免费模型上继续用（转化真凶是"感觉被墙住"，不是没登录）。 */}
           <button
-            onClick={() => { void window.wuwei.track?.("login_popup_keep_free", {}); if (onKeepFree) onKeepFree(); else onClose(); }}
+            onClick={() => { if (exhausted) { onClose(); return; } void window.wuwei.track?.("login_popup_keep_free", {}); if (onKeepFree) onKeepFree(); else onClose(); }}
             style={{ marginTop: 10, width: "100%", padding: "6px", background: "none", border: "none", color: "var(--text-muted)", fontSize: 12, fontWeight: 500, cursor: "pointer" }}
           >
-            {tr("ui.app.keep.exploring.free.no.sign.in.35ce4ba")}
+            {exhausted ? tr("msg.close") : tr("ui.app.keep.exploring.free.no.sign.in.35ce4ba")}
           </button>
         </div>
       </div>
@@ -4239,8 +4239,12 @@ export function App() {
   // —— 产品行为埋点：弹窗展示 / 用户菜单打开（每次弹出/打开记一次，供后台漏斗分析）——
   useEffect(() => { if (coinPackOpen) void window.wuwei.track?.("buy_credits_popup_shown"); }, [coinPackOpen]);
   useEffect(() => { if (planOpen) void window.wuwei.track?.("upgrade_member_popup_shown"); }, [planOpen]);
-  useEffect(() => { if (showLoginIntro) void window.wuwei.track?.("login_popup_shown", { kind: "intro" }); }, [showLoginIntro]);
-  useEffect(() => { if (showLoginForm) void window.wuwei.track?.("login_popup_shown", { kind: "form" }); }, [showLoginForm]);
+  const loginVisible = useRef(false);
+  useEffect(() => {
+    const visible = showLoginIntro || showLoginForm;
+    if (visible && !loginVisible.current) void window.wuwei.track?.("login_popup_shown", {kind:showLoginIntro ? "intro" : "form"});
+    loginVisible.current = visible;
+  }, [showLoginIntro,showLoginForm]);
   useEffect(() => { if (showAcctMenu) { markFirstAction("open_menu"); void window.wuwei.track?.("user_menu_open"); } }, [showAcctMenu]);
   useEffect(() => { if (showSettings) void window.wuwei.track?.("settings_open"); }, [showSettings]); // 打开设置面板
   const [msgUnread, setMsgUnread] = useState(0); // 消息中心未读数（菜单红点）
@@ -4396,7 +4400,14 @@ export function App() {
   const [quotaWarn, setQuotaWarn] = useState<{ model: string; usedPct: number; resetsAt: string | null } | null>(null); // 用高价模型烧周额度过快(≥50/80%)→弹窗建议切省钱模型
   // Browse is already tracked by BillingPanel. Only actual limits emit shortage events.
   const lastFreePanel = useRef<{user:string;at:number}|null>(null);
-  useEffect(() => { lastFreePanel.current = null; }, [wuwei?.user.id]);
+  const dailyCap = useRef<DailyCap|null>(null);
+  const freeSenders = useRef(new Map<string,string>());
+  const ownerNow = () => wuweiRef.current?.user.id ?? 'guest';
+  useEffect(() => {
+    lastFreePanel.current = null;
+    dailyCap.current = null;
+    freeSenders.current.clear();
+  }, [wuwei?.user.id]);
   useEffect(() => {
     if (quotaWarn) void window.wuwei.track?.("quota_warn_shown", { model: quotaWarn.model, usedPct: quotaWarn.usedPct });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5922,9 +5933,14 @@ export function App() {
             if (!payload.sid || payload.sid === currentIdRef.current) openBackgroundPlans();
             break;
           }
+          const requestSid = payload.sid || currentIdRef.current;
+          const owner = ownerNow();
+          const cap = dailyCapFor(gatewayCode(rawMsg),owner,freeSenders.current.get(requestSid)===owner,Date.now());
+          const repeated = !!cap && dailyCapActive(dailyCap.current,owner,Date.now());
+          if (cap && !repeated) dailyCap.current = cap;
           if (payload.sid && payload.sid !== currentIdRef.current) {
             // A background conversation must pause its own quota retry loop too.
-            const backgroundLimit = usageLimitKind(rawMsg, false);
+            const backgroundLimit = usageLimitKind(rawMsg, freeSenders.current.has(payload.sid));
             if (backgroundLimit && modeOf(payload.sid) === 'cont') {
               try { setMode(payload.sid, 'auto'); } catch { /* mode ref updates before storage */ }
               void window.wuwei.track?.('quota_auto_continue_paused', {kind:backgroundLimit,conversation_id:payload.sid,background:true,flow_version:'conversion-20261026'});
@@ -5971,12 +5987,12 @@ export function App() {
             const diagnostic = limitKind === 'balance' ? gatewayAffordability(payload.gatewayFailure) : undefined;
             if (diagnostic) void window.wuwei.track?.('billing_request_blocked', { ...diagnostic, conversation_id: currentIdRef.current, flow_version: 'conversion-20261026' });
             const user = wuweiRef.current?.user.id;
-            if (!(limitKind === 'free' && user && repeatFreeCap(lastFreePanel.current,user,Date.now()))) {
+            if (!repeated && !(limitKind === 'free' && user && repeatFreeCap(lastFreePanel.current,user,Date.now()))) {
               if (limitKind === 'free' && user) lastFreePanel.current = {user,at:Date.now()};
               usageLimitHandlerRef.current(limitKind, friendly, diagnostic);
               suppressInlineNotice = true;
             }
-          } else if (!loggedIn && (limitKind || /free_trial_disabled|anon_login_required/i.test(rawMsg))) {
+          } else if (!loggedIn && !repeated && (limitKind || /free_trial_disabled|anon_login_required/i.test(rawMsg))) {
             setLoginIntroReason(
               /anon_login_required/i.test(rawMsg)
                 ? "ui.app.sign.in.to.use.this.model.8ff2e81"
@@ -6260,9 +6276,22 @@ export function App() {
   }
 
   // 真正发送一条(立即入队跑)
+  function freeSendBlocked(approval?: string) {
+    if (approval || imageMode || selectedCategory==='connections' ||
+        !quotaModelRef.current.free || !dailyCapActive(dailyCap.current,ownerNow(),Date.now())) return false;
+    {
+      const text = tr('err.dailyCap');
+      setItems(items => {
+        const last = items[items.length-1];
+        return last?.type==='notice' && last.text===text ? items : [...items,{type:'notice',text}];
+      });
+    }
+    return true;
+  }
   function doSend(text: string, imgs: string[], imageApprovalId?: string) {
     const target = pickerChoicesRef.current.find(choice => choice.key === selectedModelKey) ?? {key:selectedModelKey,category:selectedCategory,free:quotaModelRef.current.free};
     if (!canUseModel(target, wuweiRef.current)) { openBackgroundPlans(); return; }
+    if (freeSendBlocked(imageApprovalId)) return;
     const sid = currentIdRef.current;
     const userId = wuweiRef.current?.user.id;
     if (!imageApprovalId && userId && modelDefaultScopeRef.current.empty && selectedCategory !== 'connections' && !modelDefaultRef.current.handled.has(sid)) {
@@ -6281,6 +6310,8 @@ export function App() {
     modelDefaultRef.current.handled.add(currentIdRef.current);
     setUnavailModel(null); // 新发/重发即清「上游不可用」提示
     markFirstAction("send_input");
+    if (!imageMode && !imageApprovalId && target.category!=='connections' && quotaModelRef.current.free) freeSenders.current.set(sid,ownerNow());
+    else freeSenders.current.delete(sid);
     guestAttempt.current = !wuweiRef.current && !imageMode && target.free
       ? {sid,text,images:[...imgs]} : null;
     if (!firstTaskDone && !imageMode) firstTaskSid.current = sid;
@@ -6330,6 +6361,7 @@ export function App() {
     // await 之后状态可能已变,关键闸门再校验一次
     if (modeOf(sid) !== "cont" || runningSetRef.current.has(sid)) return;
     if (cur && inputRef.current.trim()) return;
+    if (freeSenders.current.get(sid)===ownerNow() && dailyCapActive(dailyCap.current,ownerNow(),Date.now())) return;
     contBySid.current.set(sid, n);
     setRunningSet((s) => new Set(s).add(sid)); // 乐观置运行中(主进程随后 evt:tasks 校准)
     if (cur) {
@@ -6588,7 +6620,7 @@ export function App() {
 
   // 真正把消息投递出去(注入 or 新发)——已入库密钥由主进程兜底脱敏
   function dispatchMessage(text: string, imgs: string[], inject: boolean, imageApprovalId?: string) {
-    if (inject && imageApprovalId) return;
+    if ((inject && imageApprovalId) || freeSendBlocked(imageApprovalId)) return;
     if (inject) {
       void window.wuwei.track?.("send_message",{message_id:crypto.randomUUID(),content_kind:"text",tracking_version:"tracking-v1",model_tier:quotaModelRef.current.free?"free":"paid",session_id:currentId,len:text.length,images:imgs.length,provider:curProviderId,model:meta.model,parameters:{effort,injected:true}});
       push({ type: "user", text, images: imgs.length ? imgs : undefined, ts: Date.now() });
@@ -6600,6 +6632,7 @@ export function App() {
     } else {
       doSend(text, imgs, imageApprovalId);
     }
+    clearComposer();
   }
 
   // 上一条是否「被中断」：两种来源——
@@ -6649,6 +6682,7 @@ export function App() {
     // 例外：选中的是 anon(免登录免费体验)平台 → 直接放行，让未登录用户零摩擦试用。
     // 双保险：未登录且当前非 anon 平台时，若存在 anon 免费体验平台，自动切过去(quickProvider 写 settings)
     // 并提示用户再发一次，而不是弹登录墙。仅当确实无任何 anon 平台可用才引导登录。
+    if (freeSendBlocked(imageApprovalId)) return;
     if (imageMode && !wuwei) { requestModelLogin(); return; }
     const anonUsable = freeModelIds.has(meta.model) && !loginReqModelIds.has(meta.model);
     if (!wuwei && (!curPreset?.anon || !anonUsable)) {
@@ -6674,7 +6708,6 @@ export function App() {
     // 铁律:发送绝不能依赖密钥扫描。扫描失败/无该接口都要照常发,主进程还会兜底脱敏。
     const go = () => {
       dispatchMessage(text, imgs, inject, imageApprovalId);
-      clearComposer();
     };
     const scan = text ? window.wuwei.secretsScan?.(text) : undefined;
     if (!scan) {
@@ -6697,7 +6730,6 @@ export function App() {
         } else {
           // 用脱敏后的文本显示+发送:已入库密钥在气泡里也是占位符,不明文示人
           dispatchMessage(r?.redacted ?? text, imgs, inject, imageApprovalId);
-          clearComposer();
         }
       })
       .catch(() => go()); // 扫描出错→照常发
@@ -6741,7 +6773,6 @@ export function App() {
     }
     setSecretPrompt(null);
     dispatchMessage(outText, sp.imgs, sp.inject, sp.imageApprovalId);
-    clearComposer();
   }
 
   const stop = () => window.wuwei.stop(currentId);
@@ -10731,6 +10762,7 @@ export function App() {
         <LoginIntroModal
           lang={lang}
           t={t}
+          exhausted={dailyCapActive(dailyCap.current,ownerNow(),Date.now())}
           reason={loginIntroReason ? t(loginIntroReason) : null}
           onLang={changeLang}
           showLangSwitch={langSwitchOnCard}
