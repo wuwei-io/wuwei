@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {encodeChatRequest} from '../src/agent/trial-request.js';
 import {hostedModelImageInput} from '../src/model-image-input.js';
-import {chatErrorKey,rejectsChatImage,repeatFreeCap} from '../src/chat-guard.js';
+import {dailyCapFor,dailyCapActive,chatErrorKey,rejectsChatImage,repeatFreeCap} from '../src/chat-guard.js';
 import {signedInDefaultModel} from '../src/free-first.js';
 import type {ModelChoice} from '../src/model-selection.js';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -45,4 +45,20 @@ test('login prefers free auto and respects only this account’s saved choice',(
  const settings={modelPreferences:{old:{providerId:'p',modelId:'paid'}}};
  assert.equal(signedInDefaultModel(choices,settings,'new'),choices[2]);
  assert.equal(signedInDefaultModel(choices,settings,'old'),choices[1]);
+});
+
+test('daily guard expires, separates accounts, and only caches explicit free limits',()=>{
+ const now=Date.parse('2026-12-22T15:59:59Z');
+ const guest=dailyCapFor('daily_cap_reached','guest',true,now);
+ assert.ok(dailyCapActive(guest,'guest',now+900));
+ assert.ok(!dailyCapActive(guest,'guest',now+1000));
+ assert.ok(!dailyCapActive(guest,'user',now));
+ assert.ok(!dailyCapActive(guest,'guest',now-1));
+ const user=dailyCapFor('free_daily_cap_reached','user',true,now-3600000);
+ assert.ok(dailyCapActive(user,'user',now-3000000));
+ assert.ok(!dailyCapActive(user,'other',now-3000000));
+ assert.ok(!dailyCapActive(user,'user',now-1800000));
+ assert.equal(dailyCapFor('daily_cap_reached','user',true,now),null);
+ assert.equal(dailyCapFor('free_daily_cap_reached','user',false,now),null);
+ for (const code of ['upstream_rate_limited','insufficient_balance','429','free_quota_exhausted','network_error','']) assert.equal(dailyCapFor(code,'guest',true,now),null);
 });

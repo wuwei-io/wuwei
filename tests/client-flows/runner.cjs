@@ -510,6 +510,25 @@ app.whenReady().then(async () => {
     const visit=f.state.tracked.find(x=>x.event==='billing_panel_shown');assert.equal(visit.props.source_notice_id,shown[0].props.notice_id);
     assert.equal(f.state.tracked.filter(x=>x.event==='credits_shortage_action'&&x.props.action==='upgrade').length,0);
   };
+  for (const guest of [true,false]) await run('发布关键：P0 日限额保留草稿且不二次发送 '+guest,{
+    account:guest?null:account(10),historyMessages:[],settings:settings('wuwei-free','openrouter-auto-free'),
+    nextError:guest?'[[gw:daily_cap_reached]] exhausted':'[[gw:free_daily_cap_reached]] exhausted'
+  },async f=>{
+    await f.send();
+    if(guest){
+      await f.wait('!!document.querySelector(".login-intro-reason")');
+      await f.click('.mq-overlay');
+    }else{
+      await f.wait('!!document.querySelector(".billing-close")');
+      await f.click('.billing-close');
+    }
+    await f.fill('.composer textarea','keep edited draft');
+    await f.click('.composer .send-btn');await delay(200);
+    assert.equal(await f.js('document.querySelector(".composer textarea").value'),'keep edited draft');
+    assert.equal(f.state.sent.length,1);assert.equal(f.state.orders,0);
+    assert.equal(await f.js('!!document.querySelector(".login-intro-reason,.billing-panel")'),false);
+    assert.equal(f.state.tracked.filter(e=>e.event==='login_popup_shown').length,guest?1:0);
+  });
   for(const who of ['guest','member'])await run('发布关键：P1 可编辑示例 '+who,{
     account:who==='guest'?null:account(10),historyMessages:[],settings:{...settings('wuwei-free','openrouter-auto-free'),modelChoiceExplicit:false}
   },async f=>{
